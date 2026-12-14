@@ -1,0 +1,8 @@
+# Fichiers bruts générés (tous les sprites optimisés utilisés sont dans assets/*/sprites et assets/runner)
+assets/Gemini_Generated_Image_*
+assets/brique/Gemini_Generated_Image_*
+assets/pile/Gemini_Generated_Image_*
+
+# Fichiers système
+.DS_Store
+Thumbs.db

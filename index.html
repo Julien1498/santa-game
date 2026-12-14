@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#06090f">
+  <meta name="description" content="Secret Santa 2026 // Coin Flip — RadioMaster T8L vs RadioMaster Pocket ELRS 2.4GHz">
+  <title>SECRET SANTA 2026 // PILE OU FACE</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Fond fibre de carbone + grille perspective + scanlines -->
+  <div class="bg-carbon" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-scanlines" aria-hidden="true"></div>
+  <canvas id="snow-canvas" class="fx-canvas" aria-hidden="true"></canvas>
+  <canvas id="confetti-canvas" class="fx-canvas fx-confetti" aria-hidden="true"></canvas>
+
+  <!-- Guirlandes lumineuses de Noël -->
+  <svg class="christmas-lights" viewBox="0 0 480 120" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <filter id="bulb-glow" x="-80%" y="-80%" width="260%" height="260%">
+        <feGaussianBlur stdDeviation="3.5" result="blur"></feGaussianBlur>
+        <feMerge>
+          <feMergeNode in="blur"></feMergeNode>
+          <feMergeNode in="SourceGraphic"></feMergeNode>
+        </feMerge>
+      </filter>
+    </defs>
+    <path d="M -8 100 Q 24 62 56 42 Q 108 18 175 12" fill="none" stroke="#1c2736" stroke-width="2"></path>
+    <path d="M 488 100 Q 456 62 424 42 Q 372 18 305 12" fill="none" stroke="#1c2736" stroke-width="2"></path>
+    <g filter="url(#bulb-glow)" class="bulbs-group">
+      <circle cx="14" cy="78" r="4.2" fill="#ff3b5c" class="bulb b1"></circle>
+      <circle cx="34" cy="56" r="4.2" fill="#ffb800" class="bulb b2"></circle>
+      <circle cx="58" cy="40" r="4.2" fill="#00e676" class="bulb b3"></circle>
+      <circle cx="88" cy="27" r="4.2" fill="#00f0ff" class="bulb b4"></circle>
+      <circle cx="122" cy="18" r="4.2" fill="#ff3b5c" class="bulb b1"></circle>
+      <circle cx="158" cy="14" r="4.2" fill="#ffb800" class="bulb b2"></circle>
+    </g>
+    <g filter="url(#bulb-glow)" class="bulbs-group">
+      <circle cx="466" cy="78" r="4.2" fill="#00f0ff" class="bulb b4"></circle>
+      <circle cx="446" cy="56" r="4.2" fill="#ff3b5c" class="bulb b1"></circle>
+      <circle cx="422" cy="40" r="4.2" fill="#ffb800" class="bulb b2"></circle>
+      <circle cx="392" cy="27" r="4.2" fill="#00e676" class="bulb b3"></circle>
+      <circle cx="358" cy="18" r="4.2" fill="#00f0ff" class="bulb b4"></circle>
+      <circle cx="322" cy="14" r="4.2" fill="#ff3b5c" class="bulb b1"></circle>
+    </g>
+  </svg>
+
+  <!-- Flocons vectoriels décoratifs -->
+  <div class="deco-snowflakes" aria-hidden="true">
+    <span class="deco-flake f1">❄</span>
+    <span class="deco-flake f2">❄</span>
+    <span class="deco-flake f3">❄</span>
+    <span class="deco-flake f4">❄</span>
+  </div>
+
+  <main class="hud-app" id="hud-app">
+    <div class="hud-frame" aria-hidden="true"></div>
+
+    <!-- ================================================================
+         VUE 0 : MINI-JEU CASSE-BRIQUES DE NOËL (DÉBLOQUE LE PILE OU FACE)
+         ================================================================ -->
+    <div class="app-view view-game" id="view-game">
+      <!-- Bordure guirlande sapin + ampoules lumineuses -->
+      <div class="pine-garland-frame" aria-hidden="true"></div>
+
+      <!-- Barre supérieure du mini-jeu : 3 chaussettes + barre sucre d'orge + étoile/clé -->
+      <header class="game-topbar">
+        <div class="game-lives" id="game-lives" aria-label="Vies restantes">
+          <img src="assets/brique/sprites/sock.png" alt="Vie" class="life-sock life-sock-img" data-life="1">
+          <img src="assets/brique/sprites/sock.png" alt="Vie" class="life-sock life-sock-img" data-life="2">
+          <img src="assets/brique/sprites/sock.png" alt="Vie" class="life-sock life-sock-img" data-life="3">
+        </div>
+
+        <div class="candy-progress" aria-label="Progression du sapin">
+          <div class="candy-fill" id="game-progress-fill" style="width: 0%;">
+            <span class="candy-glow" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <div class="game-unlock-badge" aria-label="Débloque le Pile ou Face">
+          <img src="assets/brique/sprites/star-hud.png" alt="" class="hud-sprite-icon">
+          <img src="assets/brique/sprites/key-hud.png" alt="" class="hud-sprite-icon">
+        </div>
+      </header>
+
+      <!-- Canvas 60 FPS du casse-briques -->
+      <div class="game-canvas-wrap" id="game-canvas-wrap">
+        <canvas id="breakout-canvas" class="breakout-canvas"></canvas>
+
+        <!-- Invite de démarrage discrète -->
+        <div class="game-prompt" id="game-prompt">
+          <span class="game-prompt-title">CASSE LE SAPIN POUR DÉBLOQUER</span>
+          <span class="game-prompt-sub">Glisse ton doigt pour bouger • Touche pour lancer</span>
+        </div>
+
+        <!-- Overlay Game Over (Rejouer) -->
+        <div class="game-overlay" id="game-over-overlay" hidden>
+          <div class="game-overlay-card">
+            <p class="game-overlay-title">LE SAPIN RÉSISTE ! 🎄</p>
+            <p class="game-overlay-sub">Plus de chaussettes, mais le Père Noël t’offre une revanche.</p>
+            <button type="button" id="game-retry-btn" class="game-overlay-btn">REJOUER</button>
+          </div>
+        </div>
+
+        <!-- Overlay Victoire / Déblocage -->
+        <div class="game-overlay" id="game-win-overlay" hidden>
+          <div class="game-overlay-card is-win">
+            <p class="game-overlay-title">SAPIN DÉTRUIT ! ⭐🔑</p>
+            <p class="game-overlay-sub">Accès au Pile ou Face Secret Santa débloqué !</p>
+          </div>
+        </div>
+
+        <!-- Bouton DEV SKIP uniquement en local / ?dev=1 -->
+        <button type="button" id="dev-skip-btn" class="dev-skip-btn" hidden>DEV SKIP ⏭</button>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         VUE 1 : ÉCRAN DE TIRAGE (AVANT & PENDANT LE COIN FLIP)
+         ================================================================ -->
+    <div class="app-view view-flip" id="view-flip" hidden>
+      <section class="hero-header">
+        <div class="season-banner-img">
+          <span class="season-pill-text">SECRET SANTA 2026</span>
+        </div>
+        <h1 class="hero-title">PILE OU FACE</h1>
+        <div class="mission-badge">[ MISSION: SECRET SANTA — MANETTE EDITION ]</div>
+        <p class="hero-subtitle">TIRAGE AU SORT • QUELLE MANETTE SERA LA TIENNE ?</p>
+      </section>
+
+      <section class="arena" id="arena" aria-label="Zone de tirage 3D">
+        <img src="assets/pile/sprites/radar-hud.png" alt="" class="radar-img" aria-hidden="true">
+
+        <div class="coin-wrapper">
+          <button
+            type="button"
+            class="coin-trigger"
+            id="coin-trigger"
+            aria-label="Lancer la pièce entre RadioMaster T8L et RadioMaster Pocket"
+          >
+            <span class="coin-scene" id="coin-scene">
+              <span class="coin" id="coin">
+                <span class="coin-edge edge-1" aria-hidden="true"></span>
+                <span class="coin-edge edge-2" aria-hidden="true"></span>
+                <span class="coin-edge edge-3" aria-hidden="true"></span>
+                <span class="coin-edge edge-4" aria-hidden="true"></span>
+                <span class="coin-edge edge-5" aria-hidden="true"></span>
+
+                <!-- FACE 1 : RadioMaster T8L ELRS -->
+                <span class="coin-face coin-front">
+                  <img src="assets/pile/sprites/coin-frame.png" alt="" class="coin-frame-img" aria-hidden="true">
+                  <span class="coin-center-dish dish-t8l">
+                    <img
+                      id="img-t8l"
+                      src="assets/radiocommande-radiomaster-t8l-elrs-24ghz.jpg"
+                      alt="RadioMaster T8L ELRS 2.4GHz"
+                      class="coin-photo"
+                      decoding="async"
+                    >
+                    <span class="coin-fallback" hidden>T8L ELRS</span>
+                  </span>
+                  <span class="coin-face-label label-t8l">FACE • T8L</span>
+                </span>
+
+                <!-- FACE 2 : RadioMaster Pocket ELRS -->
+                <span class="coin-face coin-back">
+                  <img src="assets/pile/sprites/coin-frame.png" alt="" class="coin-frame-img" aria-hidden="true">
+                  <span class="coin-center-dish dish-pocket">
+                    <img
+                      id="img-pocket"
+                      src="assets/radiocommande-radiomaster-pocket-elrs-24ghz.jpg"
+                      alt="RadioMaster Pocket ELRS 2.4GHz"
+                      class="coin-photo"
+                      decoding="async"
+                    >
+                    <span class="coin-fallback" hidden>POCKET ELRS</span>
+                  </span>
+                  <span class="coin-face-label label-pocket">PILE • POCKET</span>
+                </span>
+              </span>
+            </span>
+          </button>
+          <div class="coin-shadow" id="coin-shadow" aria-hidden="true"></div>
+        </div>
+
+        <div class="contender-cards">
+          <div class="contender-card card-t8l">
+            <span class="card-head">FACE: T8L</span>
+            <span class="card-thumb">
+              <img src="assets/radiocommande-radiomaster-t8l-elrs-24ghz.jpg" alt="RadioMaster T8L" loading="eager">
+            </span>
+            <span class="card-foot">CONSOLE STYLE</span>
+          </div>
+
+          <div class="contender-card card-pocket">
+            <span class="card-head">PILE: POCKET</span>
+            <span class="card-thumb">
+              <img src="assets/radiocommande-radiomaster-pocket-elrs-24ghz.jpg" alt="RadioMaster Pocket" loading="eager">
+            </span>
+            <span class="card-foot">TRANSPARENT / POCKET</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="status-zone" aria-live="polite">
+        <div class="status-bar" id="status-bar">
+          [ STATUS: READY • TARGET LOCKED • ARMED ]
+        </div>
+      </section>
+
+      <footer class="hud-controls">
+        <button type="button" id="flip-btn" class="btn-launch">
+          <span class="btn-launch-main" id="flip-btn-label">LANCER LE COIN FLIP</span>
+          <span class="btn-launch-sub" id="flip-btn-sub">⚠ ARMER &amp; TOURNER LA PIÈCE ⚠</span>
+        </button>
+        <button type="button" id="dev-reset-flip-btn" class="dev-reset-btn dev-reset-inline" hidden>DEV RESET (RETOUR JEU)</button>
+      </footer>
+    </div>
+
+    <!-- ================================================================
+         VUE 2 : ÉCRAN DE VICTOIRE (UNE FOIS LE CADEAU CHOISI & VERROUILLÉ)
+         ================================================================ -->
+    <div class="app-view view-winner" id="view-winner" hidden aria-live="polite">
+      <section class="winner-header">
+        <div class="season-banner-img">
+          <span class="season-pill-text">SECRET SANTA 2026</span>
+        </div>
+        <h1 class="winner-title">
+          <span>C’EST GAGNÉ !</span>
+          <img src="assets/pile/sprites/trophy.png" alt="" class="trophy-img" aria-hidden="true">
+        </h1>
+        <p class="winner-subtitle">LE SECRET SANTA A TRANCHÉ :</p>
+      </section>
+
+      <!-- Scène centrale : Radar réel + Podium & Lauriers réels + Manette flottante + Plaque -->
+      <section class="victory-stage" aria-label="Cadeau gagnant">
+        <div class="victory-spotlight" aria-hidden="true"></div>
+        <img src="assets/pile/sprites/radar-hud.png" alt="" class="victory-radar-img" aria-hidden="true">
+
+        <div class="victory-pedestal-group">
+          <img src="assets/pile/sprites/podium-wreath.png" alt="" class="podium-wreath-img" aria-hidden="true">
+          <div class="winner-hero-wrap" id="winner-hero-wrap">
+            <img
+              id="winner-hero-img"
+              src="assets/radiocommande-radiomaster-t8l-elrs-24ghz.jpg"
+              alt="Manette gagnante"
+              class="winner-hero-img"
+            >
+          </div>
+        </div>
+
+        <!-- Plaque nom du modèle gagnant -->
+        <div class="winner-plaque">
+          <h2 class="winner-plaque-name" id="winner-plaque-name">RADIOMASTER T8L</h2>
+          <p class="winner-plaque-sub" id="winner-plaque-sub">FACE • CADEAU GAGNANT</p>
+        </div>
+      </section>
+
+      <!-- Date du tirage -->
+      <div class="winner-date-pill" id="winner-date-pill">
+        Tirage Secret Santa • 14 Décembre 2026
+      </div>
+
+      <!-- Boutons finaux : VOIR LE CADEAU + SAUVEGARDER LE RÉSULTAT (+ DEV RESET en local) -->
+      <footer class="winner-actions">
+        <a
+          id="product-cta"
+          class="btn-victory-gift"
+          href="https://www.lacameraembarquee.fr/radiocommandes-fpv/19416-10362-radiocommande-radiomaster-t8l-elrs-24ghz.html"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span class="btn-victory-main">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+              <line x1="12" y1="22.08" x2="12" y2="12"></line>
+            </svg>
+            <span>VOIR LE CADEAU ↗</span>
+          </span>
+          <span class="btn-victory-sub">lacameraembarquee.fr</span>
+        </a>
+
+        <div class="winner-save-row">
+          <button type="button" id="save-btn" class="btn-victory-save">
+            <span class="btn-save-main">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+              <span>SAUVEGARDER LE RÉSULTAT</span>
+            </span>
+            <span class="btn-save-sub">Enregistrer la preuve</span>
+          </button>
+
+          <button type="button" id="dev-reset-btn" class="dev-reset-btn" hidden>DEV RESET</button>
+        </div>
+
+        <button type="button" id="open-runner-btn" class="btn-runner-challenge">
+          <span class="btn-runner-main">🛸 DÉFI DRONE : GAGNER UN JETON DE RELANCE</span>
+          <span class="btn-runner-sub" id="runner-best-hint">Mode difficile • Run infinie &amp; score</span>
+        </button>
+      </footer>
+    </div>
+
+    <!-- ================================================================
+         VUE 3 : JEU 3 — DRONE RUNNER DE NOËL (TEMPLE RUN POUR UN JETON)
+         ================================================================ -->
+    <div class="app-view view-runner" id="view-runner" hidden>
+      <img src="assets/runner/garland-top.png" alt="" class="runner-garland" aria-hidden="true">
+
+      <!-- HUD supérieur du runner -->
+      <header class="runner-topbar">
+        <div class="runner-lives" id="runner-lives" aria-label="Vies restantes">
+          <img src="assets/brique/sprites/sock.png" alt="Vie" class="life-sock life-sock-img" data-life="1">
+          <img src="assets/brique/sprites/sock.png" alt="Vie" class="life-sock life-sock-img" data-life="2">
+          <img src="assets/brique/sprites/sock.png" alt="Vie" class="life-sock life-sock-img" data-life="3">
+        </div>
+
+        <div class="runner-progress-wrap" aria-label="Progression vers le jeton">
+          <div class="runner-progress-track">
+            <div class="runner-progress-fill" id="runner-progress-fill" style="width: 0%;"></div>
+            <span class="runner-progress-drone" id="runner-progress-drone" style="left: 0%;">🛸</span>
+          </div>
+          <span class="runner-progress-goal" id="runner-progress-goal">🎄</span>
+        </div>
+
+        <div class="runner-score-pill" aria-label="Score">
+          <span>🎁</span>
+          <strong id="runner-score">0</strong>
+        </div>
+      </header>
+
+      <!-- Canvas 60 FPS du runner 3 voies -->
+      <div class="runner-canvas-wrap" id="runner-canvas-wrap">
+        <canvas id="runner-canvas" class="runner-canvas"></canvas>
+
+        <!-- Bouton flottant pour utiliser son jeton pendant le mode infini -->
+        <button type="button" id="runner-claim-live-btn" class="runner-claim-live" hidden>
+          ★ UTILISER MON JETON
+        </button>
+
+        <!-- Boutons rapides haut du canvas (Retour + Dev Win) -->
+        <button type="button" id="runner-back-btn" class="runner-corner-btn runner-back-btn">← RETOUR</button>
+        <button type="button" id="dev-runner-win-btn" class="runner-corner-btn runner-dev-btn" hidden>DEV WIN ★</button>
+
+        <!-- Invite de départ -->
+        <div class="game-prompt runner-prompt" id="runner-prompt">
+          <span class="game-prompt-title">ATTEINS LE SAPIN POUR 1 JETON ★</span>
+          <span class="game-prompt-sub">Maintiens et glisse ton doigt sur l’écran pour piloter</span>
+        </div>
+
+        <!-- Overlay Victoire Jeton : Choix Relancer OU Continuer à l'infini -->
+        <div class="game-overlay" id="runner-win-overlay" hidden>
+          <div class="game-overlay-card is-win">
+            <p class="game-overlay-title">JETON GAGNÉ ! ★</p>
+            <p class="game-overlay-sub">
+              Tu as débloqué un nouveau lancer du Pile ou Face ! Tu peux l’utiliser maintenant ou continuer la run à l’infini pour exploser le score.
+            </p>
+            <button type="button" id="runner-use-token-btn" class="game-overlay-btn is-gold">
+              ★ RELANCER LE PILE OU FACE
+            </button>
+            <button type="button" id="runner-continue-btn" class="game-overlay-btn is-cyan">
+              ♾️ CONTINUER À L’INFINI
+            </button>
+          </div>
+        </div>
+
+        <!-- Overlay Game Over -->
+        <div class="game-overlay" id="runner-over-overlay" hidden>
+          <div class="game-overlay-card">
+            <p class="game-overlay-title" id="runner-over-title">CRASH DANS LA NEIGE ! ❄️</p>
+            <p class="game-overlay-sub" id="runner-over-stats">Score : 0 • Record : 0</p>
+            <button type="button" id="runner-over-token-btn" class="game-overlay-btn is-gold" hidden>
+              ★ UTILISER MON JETON
+            </button>
+            <button type="button" id="runner-retry-btn" class="game-overlay-btn">REJOUER</button>
+            <button type="button" id="runner-exit-btn" class="game-overlay-btn is-ghost">RETOUR AU CADEAU</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="hud-toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Alerte modale avant le tirage unique -->
+  <dialog id="one-shot-dialog" class="hud-dialog" aria-labelledby="one-shot-title">
+    <div class="hud-dialog-card">
+      <div class="hud-dialog-badge">⚠ ALERTE // TIRAGE UNIQUE</div>
+      <h2 id="one-shot-title" class="hud-dialog-title">UN SEUL LANCER AUTORISÉ</h2>
+      <p class="hud-dialog-text">
+        Une fois la pièce lancée, le résultat sera <strong>verrouillé définitivement</strong>. Impossible de relancer le Pile ou Face !
+      </p>
+      <button type="button" id="one-shot-confirm-btn" class="hud-dialog-btn">
+        J’AI COMPRIS — PRÊT AU TIRAGE
+      </button>
+    </div>
+  </dialog>
+
+  <!-- Modale secrète : Historique caché des tirages (5 taps sur SECRET SANTA 2026) -->
+  <dialog id="history-dialog" class="hud-dialog" aria-labelledby="history-title">
+    <div class="hud-dialog-card history-card">
+      <div class="hud-dialog-badge">📜 ARCHIVE SECRÈTE</div>
+      <h2 id="history-title" class="hud-dialog-title">HISTORIQUE DES TIRAGES</h2>
+      <div id="history-summary" class="history-summary">T8L: 0 • POCKET: 0</div>
+      <ul id="history-list" class="history-list"></ul>
+      <div class="history-actions">
+        <button type="button" id="history-close-btn" class="hud-dialog-btn">FERMER</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="game.js"></script>
+  <script src="runner.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
