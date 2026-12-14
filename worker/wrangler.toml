@@ -1,9 +1,15 @@
 name = "santa-game-api"
 main = "index.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2026-12-14"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
 
 # Après création du namespace KV (`npx wrangler kv namespace create SANTA_KV`),
 # remplace l'id ci-dessous par l'id retourné par Cloudflare :
 [[kv_namespaces]]
 binding = "SANTA_KV"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "e9db4f253a994638bb2b96173dac3d9c"

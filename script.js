@@ -80,9 +80,8 @@
   const STORAGE_GAME_UNLOCKED_KEY = 'fpv_santa_game_unlocked_v1';
   const STORAGE_HISTORY_KEY = 'fpv_santa_history_v1';
 
-  // URL du Cloudflare Worker (ex: 'https://santa-game-api.<ton-sous-domaine>.workers.dev')
-  // Laisse vide '' pour fonctionner 100% en localStorage tant que le Worker n'est pas déployé.
-  const API_BASE_URL = '';
+  // URL du Cloudflare Worker anti-triche (Cloudflare KV)
+  const API_BASE_URL = 'https://santa-game-api.tormento-jg.workers.dev';
 
   const urlParams = new URLSearchParams(window.location.search);
   const GAME_CODE = (urlParams.get('code') || 'santa-2026').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'santa-2026';
