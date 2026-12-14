@@ -1,0 +1,9 @@
+name = "santa-game-api"
+main = "index.js"
+compatibility_date = "2026-12-01"
+
+# Après création du namespace KV (`npx wrangler kv namespace create SANTA_KV`),
+# remplace l'id ci-dessous par l'id retourné par Cloudflare :
+[[kv_namespaces]]
+binding = "SANTA_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

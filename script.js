@@ -79,12 +79,43 @@
   const STORAGE_LOCK_KEY = 'fpv_santa_locked_result_v1';
   const STORAGE_GAME_UNLOCKED_KEY = 'fpv_santa_game_unlocked_v1';
   const STORAGE_HISTORY_KEY = 'fpv_santa_history_v1';
+
+  // URL du Cloudflare Worker (ex: 'https://santa-game-api.<ton-sous-domaine>.workers.dev')
+  // Laisse vide '' pour fonctionner 100% en localStorage tant que le Worker n'est pas déployé.
+  const API_BASE_URL = '';
+
   const urlParams = new URLSearchParams(window.location.search);
+  const GAME_CODE = (urlParams.get('code') || 'santa-2026').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'santa-2026';
   const isLocalHost =
     window.location.hostname === 'localhost' ||
     window.location.hostname === '127.0.0.1' ||
     window.location.protocol === 'file:';
   const isDevMode = isLocalHost || urlParams.has('dev');
+
+  // Client API anti-triche Cloudflare Worker (no-op propre si API_BASE_URL est vide)
+  const serverApi = {
+    enabled: Boolean(API_BASE_URL),
+
+    async getState() {
+      if (!this.enabled) return null;
+      const res = await fetch(`${API_BASE_URL}/api/state?code=${encodeURIComponent(GAME_CODE)}`, {
+        cache: 'no-store'
+      });
+      if (!res.ok) throw new Error('API state error');
+      return res.json();
+    },
+
+    async post(endpoint, payload = {}) {
+      if (!this.enabled) return null;
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: GAME_CODE, ...payload })
+      });
+      if (!res.ok) throw new Error(`API ${endpoint} error`);
+      return res.json();
+    }
+  };
 
   const state = {
     isFlipping: false,
@@ -506,16 +537,9 @@
     return -Math.abs(Math.sin(local * Math.PI)) * 12 * (1 - local * 0.55);
   }
 
-  function flipCoin() {
+  async function flipCoin() {
     if (state.isFlipping || state.isLocked) return;
     state.isFlipping = true;
-
-    const winnerKey = pickCryptoCoinSide();
-    const contender = CONTENDERS[winnerKey];
-    const reduced = reducedMotionQuery.matches;
-
-    // Pré-détourer l'image gagnante pendant la rotation pour un affichage instantané
-    getCutoutForContender(contender);
 
     dom.flipBtn.disabled = true;
     dom.coinTrigger.disabled = true;
@@ -524,6 +548,55 @@
     dom.arena.classList.add('is-spinning');
     dom.statusBar.classList.add('is-spinning');
     dom.statusBar.textContent = '[ STATUS: SPINNING • ACQUIRING TARGET... ]';
+
+    let winnerKey = null;
+    let serverMeta = null;
+
+    if (serverApi.enabled) {
+      try {
+        const data = await serverApi.post('/api/flip');
+        if (data && data.ok && data.result && CONTENDERS[data.result.winnerKey]) {
+          winnerKey = data.result.winnerKey;
+          serverMeta = {
+            timestamp: data.result.timestamp,
+            dateLabel: data.result.dateLabel,
+            history: data.state ? data.state.history : null
+          };
+          if (data.alreadyLocked) {
+            // Anti-triche : déjà tiré côté serveur
+            state.isFlipping = false;
+            if (serverMeta.history) {
+              try { localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(serverMeta.history)); } catch {}
+            }
+            showToast('TIRAGE DÉJÀ VERROUILLÉ CÔTÉ SERVEUR');
+            showWinnerScreen(CONTENDERS[winnerKey], serverMeta.timestamp, serverMeta.dateLabel, false);
+            return;
+          }
+        }
+      } catch {
+        // Si erreur réseau, on bloque proprement pour ne pas désynchroniser
+        state.isFlipping = false;
+        dom.flipBtn.disabled = false;
+        dom.coinTrigger.disabled = false;
+        dom.arena.classList.remove('is-spinning');
+        dom.statusBar.classList.remove('is-spinning');
+        dom.statusBar.textContent = '[ ERREUR RÉSEAU • RÉESSAYE ]';
+        dom.flipBtnLabel.textContent = 'LANCER LE COIN FLIP';
+        dom.flipBtnSub.textContent = '⚠ ARMER & TOURNER LA PIÈCE ⚠';
+        showToast('CONNEXION SERVEUR REQUISE');
+        return;
+      }
+    }
+
+    if (!winnerKey) {
+      winnerKey = pickCryptoCoinSide();
+    }
+
+    const contender = CONTENDERS[winnerKey];
+    const reduced = reducedMotionQuery.matches;
+
+    // Pré-détourer l'image gagnante pendant la rotation pour un affichage instantané
+    getCutoutForContender(contender);
 
     const durationMs = reduced ? 480 : 1950;
     audio.playArmBeeps();
@@ -582,7 +655,7 @@
         dom.coinShadow.style.transform = 'scale(1)';
         dom.coinShadow.style.opacity = '1';
 
-        onFlipComplete(contender);
+        onFlipComplete(contender, serverMeta);
       }
     }
 
@@ -648,7 +721,11 @@
     });
   }
 
-  function grantReflipToken() {
+  async function grantReflipToken() {
+    if (serverApi.enabled) {
+      const bestScore = window.ChristmasRunner ? window.ChristmasRunner.getBestScore() : 0;
+      serverApi.post('/api/token', { score: bestScore }).catch(() => {});
+    }
     try {
       localStorage.removeItem(STORAGE_LOCK_KEY);
       localStorage.setItem(STORAGE_GAME_UNLOCKED_KEY, '1');
@@ -710,6 +787,9 @@
   }
 
   function unlockCoinFlip(silent = false) {
+    if (serverApi.enabled && !silent) {
+      serverApi.post('/api/unlock').catch(() => {});
+    }
     try {
       localStorage.setItem(STORAGE_GAME_UNLOCKED_KEY, '1');
     } catch {
@@ -747,7 +827,7 @@
     }
   }
 
-  function restoreLockedResult() {
+  async function restoreLockedResult() {
     if (urlParams.has('reset')) {
       try {
         localStorage.removeItem(STORAGE_LOCK_KEY);
@@ -761,6 +841,37 @@
       window.history.replaceState({}, '', nextUrl);
       startBreakoutGate();
       return;
+    }
+
+    // Priorité absolue à l'état serveur anti-triche si le Worker Cloudflare est configuré
+    if (serverApi.enabled) {
+      try {
+        const resp = await serverApi.getState();
+        if (resp && resp.ok && resp.state) {
+          const s = resp.state;
+          if (Array.isArray(s.history)) {
+            try { localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(s.history)); } catch {}
+          }
+          if (s.lockedResult && CONTENDERS[s.lockedResult.winnerKey] && (s.tokensAvailable || 0) <= 0) {
+            const contender = CONTENDERS[s.lockedResult.winnerKey];
+            showWinnerScreen(contender, s.lockedResult.timestamp, s.lockedResult.dateLabel, false);
+            return;
+          }
+          if ((s.tokensAvailable || 0) > 0) {
+            state.usedReflipToken = true;
+            unlockCoinFlip(true);
+            return;
+          }
+          if (s.gameUnlocked) {
+            unlockCoinFlip(true);
+            return;
+          }
+          startBreakoutGate();
+          return;
+        }
+      } catch {
+        // Fallback local si serveur temporairement injoignable
+      }
     }
 
     try {
@@ -821,14 +932,18 @@
     showToast('DEV // RÉINITIALISÉ AU MINI-JEU');
   }
 
-  function onFlipComplete(contender) {
+  function onFlipComplete(contender, serverMeta = null) {
     state.isFlipping = false;
     const now = new Date();
-    const timestamp = formatTimestamp(now);
-    const dateLabel = formatFrenchDateLabel(now);
+    const timestamp = (serverMeta && serverMeta.timestamp) || formatTimestamp(now);
+    const dateLabel = (serverMeta && serverMeta.dateLabel) || formatFrenchDateLabel(now);
 
     audio.playVictoryFanfare();
-    appendHistory(contender, timestamp, state.usedReflipToken);
+    if (serverMeta && Array.isArray(serverMeta.history)) {
+      try { localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(serverMeta.history)); } catch {}
+    } else {
+      appendHistory(contender, timestamp, state.usedReflipToken);
+    }
     state.usedReflipToken = false;
     saveLockedResult(contender, timestamp, dateLabel);
 
