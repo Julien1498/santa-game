@@ -230,19 +230,18 @@
       return;
     }
 
-    // 2. Vague BONHOMME PATROUILLEUR MOBILE (à partir de 20% de la run)
-    if (progress > 0.2) {
+    // 2. Vague BONHOMME PATROUILLEUR MOBILE (à partir de 30% — vitesse modérée et lisible)
+    if (progress > 0.3) {
       const startLane = Math.random() < 0.5 ? -1 : 1;
-      const moveDir = -startLane; // glisse vers le centre / côté opposé
+      const moveDir = -startLane;
       run.entities.push({
         kind: 'snowman',
         lane: startLane,
         z: 0.01,
         hit: false,
         moveDir,
-        moveSpeed: 0.75 + Math.min(0.55, progress * 0.35)
+        moveSpeed: 0.38 + Math.min(0.24, progress * 0.18)
       });
-      // Un sapin fixe sur l'autre côté pour corser la lecture
       run.entities.push({
         kind: 'tree',
         lane: -startLane,
@@ -265,6 +264,10 @@
     paused = true;
     sfx.win();
     saveBestScore(run.score);
+    // Créditer le jeton IMMÉDIATEMENT (conservé même si le joueur continue à l'infini puis fait Retour)
+    if (typeof callbacks.onTokenEarned === 'function') {
+      callbacks.onTokenEarned(Math.floor(run.score));
+    }
     updateHud();
     if (winOverlay) winOverlay.hidden = false;
   }
@@ -355,9 +358,9 @@
       const e = run.entities[i];
       e.z += dt * run.speed;
 
-      // Déplacement latéral des bonshommes patrouilleurs
-      if (e.moveDir && e.z > 0.15 && e.z < 0.92) {
-        e.lane += e.moveDir * (e.moveSpeed || 0.8) * dt;
+      // Déplacement latéral des bonshommes patrouilleurs (se fige avant d'arriver sur le joueur)
+      if (e.moveDir && e.z > 0.16 && e.z < 0.72) {
+        e.lane += e.moveDir * (e.moveSpeed || 0.42) * dt;
         if (e.lane > 1) { e.lane = 1; e.moveDir = -1; }
         if (e.lane < -1) { e.lane = -1; e.moveDir = 1; }
       }

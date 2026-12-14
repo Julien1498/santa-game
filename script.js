@@ -41,6 +41,8 @@
     viewWinner: document.getElementById('view-winner'),
     viewRunner: document.getElementById('view-runner'),
     openRunnerBtn: document.getElementById('open-runner-btn'),
+    useStoredTokenBtn: document.getElementById('use-stored-token-btn'),
+    storedTokenLabel: document.getElementById('stored-token-label'),
     runnerBestHint: document.getElementById('runner-best-hint'),
     devRunnerWinBtn: document.getElementById('dev-runner-win-btn'),
     devSkipBtn: document.getElementById('dev-skip-btn'),
@@ -79,6 +81,7 @@
   const STORAGE_LOCK_KEY = 'fpv_santa_locked_result_v1';
   const STORAGE_GAME_UNLOCKED_KEY = 'fpv_santa_game_unlocked_v1';
   const STORAGE_HISTORY_KEY = 'fpv_santa_history_v1';
+  const STORAGE_TOKENS_KEY = 'fpv_santa_tokens_v1';
 
   // URL du Cloudflare Worker anti-triche (Cloudflare KV)
   const API_BASE_URL = 'https://santa-game-api.tormento-jg.workers.dev';
@@ -120,11 +123,39 @@
     isFlipping: false,
     isLocked: false,
     usedReflipToken: false,
+    tokensAvailable: 0,
     currentRotationY: 0,
     lastResult: null, // { contender, timestamp, dateLabel }
     toastTimer: null,
     cutoutCache: {} // { t8l: { dataUrl, canvas }, pocket: ... }
   };
+
+  try {
+    state.tokensAvailable = Math.max(0, parseInt(localStorage.getItem(STORAGE_TOKENS_KEY) || '0', 10) || 0);
+  } catch {
+    state.tokensAvailable = 0;
+  }
+
+  function setTokensAvailable(count) {
+    state.tokensAvailable = Math.max(0, Math.floor(count || 0));
+    try {
+      localStorage.setItem(STORAGE_TOKENS_KEY, String(state.tokensAvailable));
+    } catch {
+      // Ignore
+    }
+    syncTokenBannerUI();
+  }
+
+  function syncTokenBannerUI() {
+    if (!dom.useStoredTokenBtn || !dom.storedTokenLabel) return;
+    if (state.tokensAvailable > 0) {
+      dom.useStoredTokenBtn.hidden = false;
+      const plural = state.tokensAvailable > 1 ? 'JETONS EN STOCK' : 'JETON EN STOCK';
+      dom.storedTokenLabel.textContent = `★ RELANCER LA PIÈCE (${state.tokensAvailable} ${plural})`;
+    } else {
+      dom.useStoredTokenBtn.hidden = true;
+    }
+  }
 
   /* ========================================================================
      2b. Historique caché des tirages (5 taps sur SECRET SANTA 2026)
@@ -690,9 +721,10 @@
     if (dom.runnerBestHint && window.ChristmasRunner) {
       const best = window.ChristmasRunner.getBestScore();
       dom.runnerBestHint.textContent = best > 0
-        ? `Record : ${best} pts • Mode difficile & infini`
-        : 'Mode difficile • Run infinie & score';
+        ? `Gagne le défi Drone pour 1 relance • Record : ${best} pts`
+        : 'Gagne le défi Drone Runner pour 1 jeton de relance';
     }
+    syncTokenBannerUI();
   }
 
   function openRunnerChallenge() {
@@ -703,6 +735,12 @@
     dom.viewRunner.hidden = false;
 
     window.ChristmasRunner.start({
+      onTokenEarned: (score) => {
+        setTokensAvailable(state.tokensAvailable + 1);
+        if (serverApi.enabled) {
+          serverApi.post('/api/token', { score }).catch(() => {});
+        }
+      },
       onClaimToken: grantReflipToken,
       onExit: () => {
         dom.viewRunner.hidden = true;
@@ -720,10 +758,9 @@
     });
   }
 
-  async function grantReflipToken() {
-    if (serverApi.enabled) {
-      const bestScore = window.ChristmasRunner ? window.ChristmasRunner.getBestScore() : 0;
-      serverApi.post('/api/token', { score: bestScore }).catch(() => {});
+  function grantReflipToken() {
+    if (state.tokensAvailable > 0) {
+      setTokensAvailable(state.tokensAvailable - 1);
     }
     try {
       localStorage.removeItem(STORAGE_LOCK_KEY);
@@ -762,6 +799,13 @@
 
   if (dom.openRunnerBtn) {
     dom.openRunnerBtn.addEventListener('click', openRunnerChallenge);
+  }
+  if (dom.useStoredTokenBtn) {
+    dom.useStoredTokenBtn.addEventListener('click', () => {
+      if (state.tokensAvailable > 0) {
+        grantReflipToken();
+      }
+    });
   }
 
   function showOneShotWarning() {
@@ -851,14 +895,10 @@
           if (Array.isArray(s.history)) {
             try { localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(s.history)); } catch {}
           }
-          if (s.lockedResult && CONTENDERS[s.lockedResult.winnerKey] && (s.tokensAvailable || 0) <= 0) {
+          setTokensAvailable(s.tokensAvailable || 0);
+          if (s.lockedResult && CONTENDERS[s.lockedResult.winnerKey]) {
             const contender = CONTENDERS[s.lockedResult.winnerKey];
             showWinnerScreen(contender, s.lockedResult.timestamp, s.lockedResult.dateLabel, false);
-            return;
-          }
-          if ((s.tokensAvailable || 0) > 0) {
-            state.usedReflipToken = true;
-            unlockCoinFlip(true);
             return;
           }
           if (s.gameUnlocked) {
@@ -901,12 +941,14 @@
     try {
       localStorage.removeItem(STORAGE_LOCK_KEY);
       localStorage.removeItem(STORAGE_GAME_UNLOCKED_KEY);
+      localStorage.removeItem(STORAGE_TOKENS_KEY);
     } catch {
       // Ignore
     }
 
     state.isLocked = false;
     state.usedReflipToken = false;
+    setTokensAvailable(0);
     state.lastResult = null;
     state.currentRotationY = 0;
 

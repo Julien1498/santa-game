@@ -303,9 +303,15 @@
           <button type="button" id="dev-reset-btn" class="dev-reset-btn" hidden>DEV RESET</button>
         </div>
 
+        <!-- Bouton d'utilisation directe si un jeton est déjà en stock -->
+        <button type="button" id="use-stored-token-btn" class="btn-token-ready" hidden>
+          <span class="btn-token-main" id="stored-token-label">★ RELANCER LA PIÈCE (1 JETON EN STOCK)</span>
+          <span class="btn-token-sub">Utiliser ton jeton gagné au défi Drone</span>
+        </button>
+
         <button type="button" id="open-runner-btn" class="btn-runner-challenge">
-          <span class="btn-runner-main">🛸 DÉFI DRONE : GAGNER UN JETON DE RELANCE</span>
-          <span class="btn-runner-sub" id="runner-best-hint">Mode difficile • Run infinie &amp; score</span>
+          <span class="btn-runner-main">🛸 PAS CONVAINCU ? RELANCE LA PIÈCE !</span>
+          <span class="btn-runner-sub" id="runner-best-hint">Gagne le défi Drone Runner pour 1 jeton de relance</span>
         </button>
       </footer>
     </div>
